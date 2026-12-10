@@ -20,17 +20,17 @@ app.listen(HTTP_PORT, () => {
 // Root endpoint
 app.get("/", (req, res, next) => {
 	var sql = "select * from posts";
-	var params = [];
-	db.all(sql, params, (err, rows) => {
-		if (err) {
-			res.status(400).json({ error: err.message });
-			return;
-		}
-		console.log(rows);
-		res.json({
-			message: "success",
-			data: rows,
-		});
+	let rows;
+	try {
+		rows = db.prepare(sql).all().map((row) => ({ ...row }));
+	} catch (err) {
+		res.status(400).json({ error: err.message });
+		return;
+	}
+	console.log(rows);
+	res.json({
+		message: "success",
+		data: rows,
 	});
 });
 
@@ -58,18 +58,20 @@ app.post("/", (req, res, next) => {
 	};
 
 	var sql = "INSERT INTO posts (title, description, author) VALUES (?,?,?)";
-	var params = [data.title, data.description, data.author];
+	// node:sqlite cannot bind undefined, so a missing author is stored as NULL (as before)
+	var params = [data.title, data.description, data.author ?? null];
 
-	db.run(sql, params, function (err, result) {
-		if (err) {
-			res.status(400).json({ error: err.message });
-			return;
-		}
-		res.json({
-			message: "success",
-			data: data,
-			id: this.lastID,
-		});
+	let result;
+	try {
+		result = db.prepare(sql).run(...params);
+	} catch (err) {
+		res.status(400).json({ error: err.message });
+		return;
+	}
+	res.json({
+		message: "success",
+		data: data,
+		id: Number(result.lastInsertRowid),
 	});
 });
 
